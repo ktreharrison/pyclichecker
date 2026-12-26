@@ -8355,6 +8355,92 @@ class Issue29ConfigNameWordBoundaryTests(unittest.TestCase):
         )
 
 
+class Issue36ConfigNameUnicodeDigitBoundaryTests(unittest.TestCase):
+    """Issue #36: CONFIG_NAME_RE's boundary treated non-ASCII Unicode decimal
+    digits as letters, so a digit from a non-Latin script did not count as a
+    word-boundary break and the placeholder went undetected."""
+
+    # One code point per script, all Unicode category Nd (decimal digit),
+    # matching the issue's own 30-case sweep.
+    DIGIT_SCRIPTS = {
+        "arabic-indic": "\u0660",  # ARABIC-INDIC DIGIT ZERO
+        "devanagari": "\u0966",  # DEVANAGARI DIGIT ZERO
+        "bengali": "\u09e6",  # BENGALI DIGIT ZERO
+        "thai": "\u0e50",  # THAI DIGIT ZERO
+        "fullwidth": "\uff10",  # FULLWIDTH DIGIT ZERO
+    }
+    KEYWORDS = ("HOST", "TOKEN", "SECRET")
+
+    def codes(self, source: str) -> list[str]:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent(source), path="app.py", config=pyclichecker.LintConfig()
+        )
+        return [finding.code for finding in findings]
+
+    def test_issue_repro_arabic_indic_digit_separator_is_flagged(self) -> None:
+        # The issue's own repro: a name separated by U+0660 ARABIC-INDIC
+        # DIGIT ZERO instead of `_` must be reported exactly like the
+        # ASCII-underscore form is.
+        self.assertEqual(
+            self.codes("""
+                DB_HOST = "TODO"
+                DB\u0660HOST = "TODO"
+                API_TOKEN = "TODO"
+                API\u0660TOKEN = "TODO"
+                """),
+            ["SLP006"] * 4,
+        )
+
+    def test_non_ascii_decimal_digit_separator_is_flagged_for_every_script_and_keyword(
+        self,
+    ) -> None:
+        # The full 30-case sweep from the issue: 5 digit scripts x 3
+        # boundary-protected keywords x 2 separator positions. Every case
+        # must be flagged; before the fix, all 30 silently passed.
+        for script, digit in self.DIGIT_SCRIPTS.items():
+            for keyword in self.KEYWORDS:
+                for position, name in (
+                    ("before", f"DB{digit}{keyword}"),
+                    ("after", f"{keyword}{digit}DB"),
+                ):
+                    with self.subTest(
+                        script=script, keyword=keyword, position=position
+                    ):
+                        self.assertEqual(self.codes(f'{name} = "TODO"'), ["SLP006"])
+
+    def test_ascii_digit_separator_still_flagged(self) -> None:
+        # The fix must not regress the ASCII-digit case the #29 fix already
+        # covered intentionally (its commit message: "still matching
+        # underscore-separated real names"); ASCII digits are boundaries too.
+        # (A digit can only follow a letter in a valid Python identifier, not
+        # lead one, so both cases here put the digit after the keyword.)
+        self.assertEqual(
+            self.codes("""
+                DB9HOST = "TODO"
+                API9TOKEN = "TODO"
+                HOST9 = "TODO"
+                """),
+            ["SLP006"] * 3,
+        )
+
+    def test_non_ascii_letters_beside_host_token_secret_are_still_not_flagged(
+        self,
+    ) -> None:
+        # #36 only widens the digit side of the boundary. The letter side
+        # (#34's territory: a Unicode *letter* standing in for the ASCII one)
+        # must be unaffected by this fix.
+        self.assertEqual(
+            self.codes("""
+                SECRET\u00c9ARY = "TODO"
+                \u00c9SECRET = "TODO"
+                HOST\u00c9 = "TODO"
+                \u00c9HOST = "TODO"
+                TOKEN\u00c9 = "TODO"
+                """),
+            [],
+        )
+
+
 class Issue30NarratingCommentLimitTests(unittest.TestCase):
     """Issue #30: SLP007 printed threshold - 1 instead of the configured value."""
 
