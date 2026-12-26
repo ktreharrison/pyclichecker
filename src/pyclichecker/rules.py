@@ -17,9 +17,9 @@ from pyclichecker.config import LintConfig, parse_rule_codes
 from pyclichecker.diagnostics import Finding, RelatedLocation, make_fingerprint
 
 CONFIG_NAME_RE = re.compile(
-    r"(?:api_?key|(?<![a-z])(?:access_?|auth_?)?token(?![a-z])|"
-    r"(?<![a-z])secret(?![a-z])|password|passwd|endpoint|"
-    r"(?:base_?|service_?)?url|webhook|(?<![a-z])host(?![a-z]))",
+    r"(?:api_?key|(?<![^0-9_\W])(?:access_?|auth_?)?token(?![^0-9_\W])|"
+    r"(?<![^0-9_\W])secret(?![^0-9_\W])|password|passwd|endpoint|"
+    r"(?:base_?|service_?)?url|webhook|(?<![^0-9_\W])host(?![^0-9_\W]))",
     re.IGNORECASE,
 )
 PLACEHOLDER_VALUE_RE = re.compile(

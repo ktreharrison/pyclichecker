@@ -8288,13 +8288,17 @@ class Issue26FailOnDefaultTests(unittest.TestCase):
     """Issue #26: --fail-on's help text did not show its default."""
 
     def test_fail_on_help_shows_its_default(self) -> None:
-        # argparse's HelpFormatter wraps long help strings across lines, so
-        # compare against whitespace-collapsed text rather than the raw,
-        # possibly-wrapped help block.
-        help_text = " ".join(build_parser().format_help().split())
+        # Read --fail-on's own help string directly off its action, rather
+        # than searching the whole rendered --help block: two independent
+        # assertIn calls against the full text both pass as soon as
+        # "(default: warning)" appears *anywhere* in the help, even on an
+        # unrelated option, which would not actually catch this option's
+        # text going missing again.
+        action = build_parser()._option_string_actions["--fail-on"]
+        if action.help is None:
+            self.fail("--fail-on has no help text")
 
-        self.assertIn("--fail-on", help_text)
-        self.assertIn("(default: warning)", help_text)
+        self.assertIn("(default: warning)", action.help)
 
 
 class Issue29ConfigNameWordBoundaryTests(unittest.TestCase):
@@ -8330,6 +8334,24 @@ class Issue29ConfigNameWordBoundaryTests(unittest.TestCase):
                 HOST = "TODO"
                 """),
             ["SLP006"] * 5,
+        )
+
+    def test_non_ascii_letters_beside_host_token_secret_are_not_flagged(
+        self,
+    ) -> None:
+        # The boundary itself must be Unicode-aware: an ASCII-only `[a-z]`
+        # lookaround lets a non-ASCII letter (accented, Cyrillic, ...)
+        # stand in for the ASCII one it would otherwise reject, on either
+        # side of the keyword.
+        self.assertEqual(
+            self.codes("""
+                SECRET\u00c9ARY = "TODO"
+                \u00c9SECRET = "TODO"
+                HOST\u00c9 = "TODO"
+                \u00c9HOST = "TODO"
+                TOKEN\u00c9 = "TODO"
+                """),
+            [],
         )
 
 
