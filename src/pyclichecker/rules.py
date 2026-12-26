@@ -17,9 +17,15 @@ from pyclichecker.config import LintConfig, parse_rule_codes
 from pyclichecker.diagnostics import Finding, RelatedLocation, make_fingerprint
 
 CONFIG_NAME_RE = re.compile(
-    r"(?:api_?key|(?<![^0-9_\W])(?:access_?|auth_?)?token(?![^0-9_\W])|"
-    r"(?<![^0-9_\W])secret(?![^0-9_\W])|password|passwd|endpoint|"
-    r"(?:base_?|service_?)?url|webhook|(?<![^0-9_\W])host(?![^0-9_\W]))",
+    # The boundary lookarounds exclude digits and `_` so that a letter (in any
+    # script) still breaks the match (#29), while a digit-or-underscore
+    # separated real name still matches (DB_HOST, DB9HOST). `\d` is used
+    # instead of the ASCII-only `0-9` so a non-ASCII Unicode decimal digit
+    # (Arabic-Indic, Devanagari, ...) counts as a digit here too, not as a
+    # letter that would wrongly suppress the match (#36).
+    r"(?:api_?key|(?<![^\d_\W])(?:access_?|auth_?)?token(?![^\d_\W])|"
+    r"(?<![^\d_\W])secret(?![^\d_\W])|password|passwd|endpoint|"
+    r"(?:base_?|service_?)?url|webhook|(?<![^\d_\W])host(?![^\d_\W]))",
     re.IGNORECASE,
 )
 PLACEHOLDER_VALUE_RE = re.compile(
