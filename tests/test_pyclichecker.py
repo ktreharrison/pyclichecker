@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pyclichecker
+from pyclichecker.cli import build_parser
 
 
 class RuleTests(unittest.TestCase):
@@ -8281,6 +8282,104 @@ class ClassScopeAliasAndBindingTests(unittest.TestCase):
                 """),
             [],
         )
+
+
+class Issue26FailOnDefaultTests(unittest.TestCase):
+    """Issue #26: --fail-on's help text did not show its default."""
+
+    def test_fail_on_help_shows_its_default(self) -> None:
+        # Read --fail-on's own help string directly off its action, rather
+        # than searching the whole rendered --help block: two independent
+        # assertIn calls against the full text both pass as soon as
+        # "(default: warning)" appears *anywhere* in the help, even on an
+        # unrelated option, which would not actually catch this option's
+        # text going missing again.
+        action = build_parser()._option_string_actions["--fail-on"]
+        if action.help is None:
+            self.fail("--fail-on has no help text")
+
+        self.assertIn("(default: warning)", action.help)
+
+
+class Issue29ConfigNameWordBoundaryTests(unittest.TestCase):
+    """Issue #29: CONFIG_NAME_RE matched host/token/secret as bare substrings."""
+
+    def codes(self, source: str) -> list[str]:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent(source), path="app.py", config=pyclichecker.LintConfig()
+        )
+        return [finding.code for finding in findings]
+
+    def test_names_that_merely_contain_host_token_secret_are_not_flagged(
+        self,
+    ) -> None:
+        self.assertEqual(
+            self.codes("""
+                GHOST_MODE = "dummy"
+                RETOKENIZE = "TODO"
+                SECRETARY_NAME = "TODO"
+                """),
+            [],
+        )
+
+    def test_real_config_names_are_still_flagged_with_or_without_separators(
+        self,
+    ) -> None:
+        self.assertEqual(
+            self.codes("""
+                DB_HOST = "TODO"
+                API_TOKEN = "TODO"
+                ACCESS_TOKEN = "TODO"
+                DB_SECRET = "TODO"
+                HOST = "TODO"
+                """),
+            ["SLP006"] * 5,
+        )
+
+    def test_non_ascii_letters_beside_host_token_secret_are_not_flagged(
+        self,
+    ) -> None:
+        # The boundary itself must be Unicode-aware: an ASCII-only `[a-z]`
+        # lookaround lets a non-ASCII letter (accented, Cyrillic, ...)
+        # stand in for the ASCII one it would otherwise reject, on either
+        # side of the keyword.
+        self.assertEqual(
+            self.codes("""
+                SECRET\u00c9ARY = "TODO"
+                \u00c9SECRET = "TODO"
+                HOST\u00c9 = "TODO"
+                \u00c9HOST = "TODO"
+                TOKEN\u00c9 = "TODO"
+                """),
+            [],
+        )
+
+
+class Issue30NarratingCommentLimitTests(unittest.TestCase):
+    """Issue #30: SLP007 printed threshold - 1 instead of the configured value."""
+
+    def test_message_echoes_the_configured_threshold_unchanged(self) -> None:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent("""
+                def many_comments():
+                    # Initialize the result
+                    first = 1
+                    # Loop through items
+                    second = 2
+                    # Return the result
+                    third = 3
+                    # Create a result
+                    fourth = 4
+                    # Call the helper
+                    fifth = 5
+                    return first, second, third, fourth, fifth
+                """),
+            path="app.py",
+            config=pyclichecker.LintConfig(narrating_comment_threshold=5),
+        )
+
+        self.assertEqual([finding.code for finding in findings], ["SLP007"])
+        self.assertIn("5 narrating comments (limit: 5)", findings[0].message)
 
 
 if __name__ == "__main__":
