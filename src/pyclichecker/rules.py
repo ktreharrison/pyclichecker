@@ -17,8 +17,9 @@ from pyclichecker.config import LintConfig, parse_rule_codes
 from pyclichecker.diagnostics import Finding, RelatedLocation, make_fingerprint
 
 CONFIG_NAME_RE = re.compile(
-    r"(?:api_?key|(?:access_?|auth_?)?token|secret|password|passwd|endpoint|"
-    r"(?:base_?|service_?)?url|webhook|host)",
+    r"(?:api_?key|(?<![^0-9_\W])(?:access_?|auth_?)?token(?![^0-9_\W])|"
+    r"(?<![^0-9_\W])secret(?![^0-9_\W])|password|passwd|endpoint|"
+    r"(?:base_?|service_?)?url|webhook|(?<![^0-9_\W])host(?![^0-9_\W]))",
     re.IGNORECASE,
 )
 PLACEHOLDER_VALUE_RE = re.compile(
@@ -9570,7 +9571,7 @@ class SlopVisitor(ast.NodeVisitor):
                 record.node,
                 "SLP007",
                 f"`{record.qualified_name}` contains {count} narrating comments "
-                f"(limit: {self.config.narrating_comment_threshold - 1})",
+                f"(limit: {self.config.narrating_comment_threshold})",
                 evidence=(
                     f"{count} comments match operation-narration patterns",
                     f"configured reporting threshold is "
