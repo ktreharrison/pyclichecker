@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-on",
         choices=("warning", "error", "never"),
         default="warning",
-        help="minimum severity that produces exit 1",
+        help="minimum severity that produces exit 1 (default: warning)",
     )
     parser.add_argument(
         "--baseline",

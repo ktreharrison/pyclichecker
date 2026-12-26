@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pyclichecker
+from pyclichecker.cli import build_parser
 
 
 class RuleTests(unittest.TestCase):
@@ -8281,6 +8282,82 @@ class ClassScopeAliasAndBindingTests(unittest.TestCase):
                 """),
             [],
         )
+
+
+class Issue26FailOnDefaultTests(unittest.TestCase):
+    """Issue #26: --fail-on's help text did not show its default."""
+
+    def test_fail_on_help_shows_its_default(self) -> None:
+        # argparse's HelpFormatter wraps long help strings across lines, so
+        # compare against whitespace-collapsed text rather than the raw,
+        # possibly-wrapped help block.
+        help_text = " ".join(build_parser().format_help().split())
+
+        self.assertIn("--fail-on", help_text)
+        self.assertIn("(default: warning)", help_text)
+
+
+class Issue29ConfigNameWordBoundaryTests(unittest.TestCase):
+    """Issue #29: CONFIG_NAME_RE matched host/token/secret as bare substrings."""
+
+    def codes(self, source: str) -> list[str]:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent(source), path="app.py", config=pyclichecker.LintConfig()
+        )
+        return [finding.code for finding in findings]
+
+    def test_names_that_merely_contain_host_token_secret_are_not_flagged(
+        self,
+    ) -> None:
+        self.assertEqual(
+            self.codes("""
+                GHOST_MODE = "dummy"
+                RETOKENIZE = "TODO"
+                SECRETARY_NAME = "TODO"
+                """),
+            [],
+        )
+
+    def test_real_config_names_are_still_flagged_with_or_without_separators(
+        self,
+    ) -> None:
+        self.assertEqual(
+            self.codes("""
+                DB_HOST = "TODO"
+                API_TOKEN = "TODO"
+                ACCESS_TOKEN = "TODO"
+                DB_SECRET = "TODO"
+                HOST = "TODO"
+                """),
+            ["SLP006"] * 5,
+        )
+
+
+class Issue30NarratingCommentLimitTests(unittest.TestCase):
+    """Issue #30: SLP007 printed threshold - 1 instead of the configured value."""
+
+    def test_message_echoes_the_configured_threshold_unchanged(self) -> None:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent("""
+                def many_comments():
+                    # Initialize the result
+                    first = 1
+                    # Loop through items
+                    second = 2
+                    # Return the result
+                    third = 3
+                    # Create a result
+                    fourth = 4
+                    # Call the helper
+                    fifth = 5
+                    return first, second, third, fourth, fifth
+                """),
+            path="app.py",
+            config=pyclichecker.LintConfig(narrating_comment_threshold=5),
+        )
+
+        self.assertEqual([finding.code for finding in findings], ["SLP007"])
+        self.assertIn("5 narrating comments (limit: 5)", findings[0].message)
 
 
 if __name__ == "__main__":
