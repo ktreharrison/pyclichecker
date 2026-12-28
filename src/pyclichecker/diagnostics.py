@@ -57,7 +57,8 @@ RULES = {
             "SLP006",
             "error",
             "placeholder-configuration",
-            "Configuration-like variable contains an obvious placeholder value.",
+            "Configuration-like variable contains an obvious placeholder value. "
+            "Not reported in a file under a test-shaped path (tests/, test_*.py, *_test.py).",
         ),
         Rule(
             "SLP007",
@@ -106,7 +107,8 @@ RULES = {
             "SLP014",
             "warning",
             "assertion-free-test",
-            "Test function has no explicit result or expected-failure oracle.",
+            "Test function has no explicit result or expected-failure oracle. "
+            "Only checked in a file under a test-shaped path (tests/, test_*.py, *_test.py).",
         ),
         Rule(
             "SLP015",
@@ -127,7 +129,8 @@ RULES = {
             "SLP017",
             "warning",
             "shared-mutable-class-state",
-            "Instance method mutates mutable state inherited from the class.",
+            "Instance method mutates mutable state inherited from the class. "
+            "Not reported in a file under a test-shaped path (tests/, test_*.py, *_test.py).",
         ),
         Rule(
             "SLP018",

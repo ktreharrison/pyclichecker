@@ -126,6 +126,17 @@ pattern. It does not prove that the behavior is unintended.
 | `SLP019` | warning | Insecure temporary file creation via `tempfile.mktemp` | Use `NamedTemporaryFile` or `TemporaryDirectory` instead of deprecated `mktemp`. |
 | `SLP020` | warning | Placeholder that may be an intentional extension point or callback | Implement it, mark it with `abc.abstractmethod`, or suppress it with a reason. Still fails the default `--fail-on warning`. Existing `SLP001` suppressions, baselines, `--select` and `--ignore` settings still apply to it. |
 
+Three rules are also gated by whether a file's path looks like a test (under a
+`tests/` directory, or a filename starting with `test_` or ending `_test.py`),
+in opposite directions:
+
+- `SLP014` only fires in a file matching a test-shaped path.
+- `SLP006` and `SLP017` are skipped entirely in a file matching a test-shaped
+  path; they still fire everywhere else.
+
+The same content reports differently depending only on the file's name or
+location. This is existing behavior, not new in this release.
+
 Rule selection accepts exact codes or prefixes:
 
 ```bash
