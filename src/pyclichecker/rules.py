@@ -5705,7 +5705,12 @@ def _block_result_handling_state(
             if state == "continues":
                 continue
             return state
-        if name in _referenced_names(statement):
+        # `raise Exception(result.stderr)` reports the result; defer to the
+        # raise-specific handling below (unless it can't be a real exception).
+        if not (
+            isinstance(statement, ast.Raise)
+            and (statement.exc is None or isinstance(statement.exc, ast.Call))
+        ) and name in _referenced_names(statement):
             return "unsafe"
         exit_kinds = _statement_exit_kinds(statement, aliases)
         if isinstance(
