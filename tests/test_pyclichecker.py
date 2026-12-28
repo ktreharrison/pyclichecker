@@ -8441,6 +8441,63 @@ class Issue36ConfigNameUnicodeDigitBoundaryTests(unittest.TestCase):
         )
 
 
+class ConfigNameAndPlaceholderAlternationCoverageTests(unittest.TestCase):
+    """CONFIG_NAME_RE and PLACEHOLDER_VALUE_RE are each a long alternation
+    that keeps growing branches for narrow Unicode fixes (#29, #36, and the
+    letter-boundary fix exercised above). None of those fixes themselves are
+    the gap: hand-mutating this suite showed the `webhook`, `passwd`, and
+    `endpoint` branches of CONFIG_NAME_RE, and the `xxx+` branch of
+    PLACEHOLDER_VALUE_RE, could each be deleted outright and every existing
+    test would still pass. This class locks those branches in so a future
+    edit that drops one silently (a bad merge, a "simplify this regex" pass)
+    fails a test instead of shipping unnoticed.
+    """
+
+    def codes(self, source: str) -> list[str]:
+        findings = pyclichecker.lint_source(
+            textwrap.dedent(source), path="app.py", config=pyclichecker.LintConfig()
+        )
+        return [finding.code for finding in findings]
+
+    def test_webhook_passwd_endpoint_config_names_are_flagged(self) -> None:
+        self.assertEqual(
+            self.codes("""
+                SLACK_WEBHOOK = "TODO"
+                DB_PASSWD = "TODO"
+                API_ENDPOINT = "TODO"
+                """),
+            ["SLP006"] * 3,
+        )
+
+    def test_webhook_passwd_endpoint_resolved_values_are_not_flagged(self) -> None:
+        self.assertEqual(
+            self.codes("""
+                SLACK_WEBHOOK = resolved_webhook
+                DB_PASSWD = resolved_passwd
+                API_ENDPOINT = resolved_endpoint
+                """),
+            [],
+        )
+
+    def test_xxx_placeholder_marker_is_flagged(self) -> None:
+        self.assertEqual(
+            self.codes("""
+                API_KEY = "xxxxxxxx"
+                """),
+            ["SLP006"],
+        )
+
+    def test_short_run_of_x_is_not_treated_as_a_placeholder_marker(self) -> None:
+        # `xxx+` requires 3+ repeats; two bare x's is plausibly real content
+        # (an abbreviation, a coordinate label) and must not be flagged.
+        self.assertEqual(
+            self.codes("""
+                API_KEY = "xx"
+                """),
+            [],
+        )
+
+
 class Issue30NarratingCommentLimitTests(unittest.TestCase):
     """Issue #30: SLP007 printed threshold - 1 instead of the configured value."""
 
