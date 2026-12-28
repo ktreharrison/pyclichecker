@@ -131,15 +131,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--list-rules",
         action="store_true",
-        help="list rules and exit",
+        help="list rules and exit; honors --select/--ignore",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     return parser
 
 
-def _print_rules() -> None:
+def _print_rules(codes: set[str] | None = None) -> None:
+    selected = set(RULES) if codes is None else codes
     for rule in RULES.values():
-        print(f"{rule.code} {rule.severity:<7} {rule.title}: {rule.description}")
+        if rule.code in selected:
+            print(f"{rule.code} {rule.severity:<7} {rule.title}: {rule.description}")
 
 
 def _render_text(
@@ -239,10 +241,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     arguments = parser.parse_args(argv)
 
-    if arguments.list_rules:
-        _print_rules()
-        return EXIT_CLEAN
-
     selected = _expand_codes(arguments.select, parser)
     # An empty --select means ALL, but an --ignore that parses to nothing
     # (for example "," from a CI script joining an empty list) must ignore
@@ -252,6 +250,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if parse_rule_codes(arguments.ignore or "")
         else set()
     )
+
+    if arguments.list_rules:
+        _print_rules(selected - ignored)
+        return EXIT_CLEAN
+
     config = LintConfig(
         enabled_codes=frozenset(selected - ignored),
         ignored_codes=frozenset(ignored),
