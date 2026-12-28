@@ -7193,6 +7193,33 @@ class CliTests(unittest.TestCase):
         self.assertIn("SLP001", mixed_result[1])
         self.assertIn("path does not exist", mixed_result[2])
 
+    def test_list_rules_without_filters_prints_every_rule(self) -> None:
+        exit_code, output, error = self.run_main(["--list-rules"])
+
+        lines = [line for line in output.splitlines() if line]
+        self.assertEqual(exit_code, pyclichecker.EXIT_CLEAN)
+        self.assertEqual(error, "")
+        self.assertEqual(len(lines), len(pyclichecker.RULES))
+
+    def test_list_rules_honors_select_prefix(self) -> None:
+        exit_code, output, error = self.run_main(
+            ["--list-rules", "--select", "SLP006,SLP014"]
+        )
+
+        codes = [line.split()[0] for line in output.splitlines() if line]
+        self.assertEqual(exit_code, pyclichecker.EXIT_CLEAN)
+        self.assertEqual(error, "")
+        self.assertEqual(codes, ["SLP006", "SLP014"])
+
+    def test_list_rules_honors_ignore_prefix(self) -> None:
+        exit_code, output, error = self.run_main(["--list-rules", "--ignore", "SLP00"])
+
+        codes = {line.split()[0] for line in output.splitlines() if line}
+        self.assertEqual(exit_code, pyclichecker.EXIT_CLEAN)
+        self.assertEqual(error, "")
+        self.assertEqual(len(codes), len(pyclichecker.RULES) - 10)
+        self.assertFalse(any(code.startswith("SLP00") for code in codes))
+
     def test_empty_directory_is_an_operational_error(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             exit_code, output, error = self.run_main([directory])
