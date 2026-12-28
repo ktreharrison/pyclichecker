@@ -1449,6 +1449,51 @@ class RuleTests(unittest.TestCase):
         self.assert_codes(unsafe, ["SLP009", "SLP009", "SLP009", "SLP009"])
         self.assertEqual([finding.line for finding in unsafe], [5, 11, 16, 23])
 
+    def test_subprocess_rule_accepts_raise_that_reports_the_result(self) -> None:
+        """Issue #33 (d)/(e): `returncode` is checked by name on every
+        continuation; the only thing the known-failure branch does is read
+        `.stderr` to build the raised exception. That is the correct way to
+        report a failure, not a silent one, so it must not fire SLP009.
+        """
+        handled = self.lint("""
+            import subprocess
+
+            def returns_then_raises():
+                completed = subprocess.run(["worker"], capture_output=True)
+                if completed.returncode == 0:
+                    return completed.stdout
+                raise RuntimeError(completed.stderr)
+
+            def raises_then_returns():
+                completed = subprocess.run(["worker"], capture_output=True)
+                if completed.returncode != 0:
+                    raise RuntimeError(completed.stderr)
+                return completed.stdout
+
+            def inline_raises_then_returns():
+                completed = subprocess.run(["worker"], capture_output=True)
+                if completed.returncode:
+                    raise RuntimeError(f"failed: {completed.stderr}")
+                return completed.stdout
+            """)
+        # A raise that is itself swallowed by an enclosing suppressor never
+        # escapes to signal failure, so reading the result inside it is
+        # still unsafe -- this must keep firing after the fix.
+        still_unsafe = self.lint("""
+            import contextlib
+            import subprocess
+
+            def suppressed_raise():
+                completed = subprocess.run(["worker"], capture_output=True)
+                with contextlib.suppress(ValueError):
+                    if completed.returncode:
+                        raise ValueError(completed.stderr)
+                return completed.stdout
+            """)
+
+        self.assertNotIn("SLP009", [finding.code for finding in handled])
+        self.assert_codes(still_unsafe, ["SLP009"])
+
     def test_operational_checks_reject_swallowed_validation_errors(self) -> None:
         preserved = self.lint("""
             import contextlib
@@ -2933,6 +2978,44 @@ class RuleTests(unittest.TestCase):
         self.assertNotIn("SLP011", [finding.code for finding in handled])
         self.assert_codes(unsafe, ["SLP011", "SLP011", "SLP011", "SLP011"])
         self.assertEqual([finding.line for finding in unsafe], [5, 11, 16, 23])
+
+    def test_http_status_rule_accepts_raise_that_reports_the_result(self) -> None:
+        """Same shared-walker gap as issue #33, exercised through SLP011's
+        own checker: `status_code`/`.ok` is checked by name on every
+        continuation, and the known-failure branch raises using the
+        response's own attributes instead of returning them.
+        """
+        handled = self.lint("""
+            import requests
+
+            def returns_then_raises():
+                response = requests.get("https://service.test", timeout=5)
+                if response.ok:
+                    return response.text
+                raise RuntimeError(response.text)
+
+            def raises_then_returns():
+                response = requests.get("https://service.test", timeout=5)
+                if not response.ok:
+                    raise RuntimeError(f"HTTP {response.status_code}")
+                return response.text
+            """)
+        # The suppressed-raise safety net must still apply when the raise
+        # also references the result.
+        still_unsafe = self.lint("""
+            import contextlib
+            import requests
+
+            def suppressed_raise():
+                response = requests.get("https://service.test", timeout=5)
+                with contextlib.suppress(ValueError):
+                    if not response.ok:
+                        raise ValueError(response.status_code)
+                return response.text
+            """)
+
+        self.assertNotIn("SLP011", [finding.code for finding in handled])
+        self.assert_codes(still_unsafe, ["SLP011"])
 
     def test_http_boolean_derivation_rejects_ambiguous_short_circuit(self) -> None:
         handled = self.lint("""
